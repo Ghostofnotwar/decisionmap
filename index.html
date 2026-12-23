@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🧭 Life Graph</title>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.28.1/dist/cytoscape.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --border: #2a2f3a;
+    --text: #e6e6e6;
+    --muted: #949cad;
+    --accent: #3498db;
+    --danger: #e74c3c;
+    --ok: #2ecc71;
+    --warn: #f39c12;
+    --input: #101319;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .hidden { display: none !important; }
+
+  .header {
+    height: 56px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .header h1 { font-size: 18px; font-weight: 600; margin: 0; white-space: nowrap; }
+  .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .btn {
+    background: #20242e;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    color: var(--text);
+    transition: background .15s, border-color .15s;
+  }
+  .btn:hover { background: #282e3a; border-color: #3c4454; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn-primary:hover { background: #2b86c6; border-color: #2b86c6; }
+  .btn-danger { background: #3a2022; border-color: #6b3336; color: #ffb3ad; }
+  .btn-danger:hover { background: #4d2528; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+
+  .layout { display: flex; height: calc(100vh - 56px); }
+  .graph-wrap { flex: 1; position: relative; min-width: 0; background: var(--bg); }
+  #cy { width: 100%; height: 100%; }
+  .legend {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    background: rgba(23, 26, 33, .92);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+
+  .panel {
+    width: 360px;
+    flex: none;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .tabs { display: flex; border-bottom: 1px solid var(--border); gap: 4px; }
+  .tab {
+    flex: 1;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 9px 6px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab:hover { color: var(--text); }
+  .count-pill {
+    font-size: 11px;
+    background: #262c37;
+    border-radius: 10px;
+    padding: 1px 6px;
+    margin-left: 4px;
+    color: var(--muted);
+  }
+
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  input[type="text"], input[type="password"], input[type="url"], textarea, select {
+    width: 100%;
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 70px; }
+  .hint { font-size: 11px; color: var(--muted); }
+  .form-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .section-title { font-size: 13px; font-weight: 600; margin: 0 0 8px; color: var(--text); }
+  .card-block { border-top: 1px solid var(--border); padding-top: 14px; }
+
+  .node-list { display: flex; flex-direction: column; gap: 5px; }
+  .node-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 9px;
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .node-item:hover { border-color: #3c4454; }
+  .node-item.selected { border-color: var(--accent); background: #1c2530; }
+  .node-item .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .node-item .kind { font-size: 11px; color: var(--muted); flex: none; }
+  .empty { color: var(--muted); font-size: 12px; padding: 8px 0; }
+
+  .link-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    word-break: break-word;
+  }
+  .link-row .ltype { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; flex: none; }
+  .link-row .ltext { flex: 1; min-width: 0; }
+  .link-add { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+
+  .idea-actions { display: flex; flex-direction: column; gap: 8px; }
+  .eval-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 5px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .eval-row:hover { border-color: var(--accent); }
+  .eval-row .eval-date { color: var(--muted); flex: none; }
+  .eval-row .eval-outcome { margin-left: auto; color: var(--muted); font-size: 11px; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .02em;
+  }
+  .v-go { background: #1d4230; color: #6ee7a8; border: 1px solid #2f7a53; }
+  .v-fix { background: #453718; color: #ffd479; border: 1px solid #8a6a24; }
+  .v-no { background: #482024; color: #ff9e9e; border: 1px solid #8f3b42; }
+
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 7, 10, .78);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 100;
+  }
+  .modal {
+    width: 100%;
+    max-width: 820px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 18px 60px rgba(0,0,0,.55);
+  }
+  .modal-head {
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    z-index: 2;
+  }
+  .modal-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .modal-body { padding: 16px 18px 20px; }
+  .close-x {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    color: var(--muted);
+  }
+  .close-x:hover { color: var(--text); }
+
+  .report-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+  .fit-score { font-size: 28px; font-weight: 700; line-height: 1; }
+  .fit-score small { font-size: 13px; color: var(--muted); font-weight: 400; }
+  .confidence { font-size: 12px; color: var(--muted); }
+  .report-section {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    background: #14171e;
+  }
+  .report-section h3 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #cfd6e4;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  .report-section ul { margin: 0; padding-left: 18px; }
+  .report-section li { margin-bottom: 5px; }
+  .report-section li:last-child { margin-bottom: 0; }
+  .report-section.devil { border-color: #7a3438; background: #221619; }
+  .report-section.devil h3 { color: #ff9e9e; }
+  .report-section.devil ul { color: #ffc3c3; }
+  .muted { color: var(--muted); }
+  .kv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .kv { background: #1a1e27; border: 1px solid var(--border); border-radius: 6px; padding: 9px 10px; }
+  .kv .k { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .item-card {
+    background: #1a1e27;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .item-card:last-child { margin-bottom: 0; }
+  .item-card .item-title { font-weight: 600; margin-bottom: 4px; }
+  .item-card p { margin: 4px 0 0; color: #c9d0dd; font-size: 13px; }
+  .chip {
+    display: inline-block;
+    font-size: 11px;
+    color: var(--muted);
+    background: #242a35;
+    border-radius: 4px;
+    padding: 1px 6px;
+    margin-left: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .align-row { margin-bottom: 10px; }
+  .align-row:last-child { margin-bottom: 0; }
+  .align-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .align-bar { height: 5px; background: #262c37; border-radius: 4px; margin: 5px 0; overflow: hidden; }
+  .align-fill { height: 100%; background: var(--accent); border-radius: 4px; }
+  .calibration-note {
+    border: 1px solid #8a6a24;
+    background: #332a16;
+    color: #ffd479;
+    border-radius: 6px;
+    padding: 9px 12px;
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+  .outcome-bar {
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+    margin-top: 14px;
+  }
+  .outcome-bar .section-title { margin-bottom: 10px; }
+  .outcome-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .outcome-btn.active { outline: 2px solid var(--accent); outline-offset: 1px; }
+  pre.raw {
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px;
+    max-height: 55vh;
+    overflow: auto;
+    font-size: 12px;
+    margin: 0;
+  }
+  .error-text { color: #ff9e9e; margin: 0 0 10px; }
+  .loading { padding: 40px 10px; text-align: center; color: var(--muted); }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%) translateY(16px);
+    background: #242a35;
+    border: 1px solid #3c4454;
+    color: var(--text);
+    padding: 9px 16px;
+    border-radius: 8px;
+    box-shadow: 0 8px 26px rgba(0,0,0,.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s, transform .18s;
+    z-index: 200;
+    max-width: 90vw;
+    text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.error { border-color: #8f3b42; color: #ffb3ad; }
+
+  @media (max-width: 780px) {
+    .layout { flex-direction: column; height: auto; }
+    .graph-wrap { height: 55vh; flex: none; }
+    .panel { width: 100%; border-left: none; border-top: 1px solid var(--border); }
+    .two-col { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <h1>🧭 Life Graph</h1>
+  <div class="header-actions">
+    <button id="btn-relayout" class="btn" type="button">Переуложить</button>
+    <button id="btn-export" class="btn" type="button">Экспорт</button>
+    <button id="btn-import" class="btn" type="button">Импорт</button>
+    <button id="btn-settings" class="btn" type="button">Настройки</button>
+    <input id="import-file" type="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="graph-wrap">
+    <div id="cy"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <aside class="panel">
+    <div class="tabs">
+      <button class="tab active" type="button" data-tab="add">Добавить</button>
+      <button class="tab" type="button" data-tab="nodes">Узлы <span class="count-pill" id="nodes-count">0</span></button>
+    </div>
+
+    <div id="tab-add" class="tab-pane active">
+      <form id="add-form">
+        <div class="field">
+          <label for="new-type">Тип узла</label>
+          <select id="new-type" name="type"></select>
+        </div>
+        <div class="field">
+          <label for="new-title">Название</label>
+          <input id="new-title" name="title" type="text" required placeholder="Название узла">
+        </div>
+        <div class="field">
+          <label for="new-description">Описание</label>
+          <textarea id="new-description" name="description" placeholder="Суть, контекст, детали"></textarea>
+        </div>
+        <div class="field">
+          <label for="new-tags">Теги</label>
+          <input id="new-tags" name="tags" type="text" placeholder="тег1, тег2, тег3">
+          <span class="hint">Через запятую</span>
+        </div>
+        <button class="btn btn-primary" type="submit">Создать узел</button>
+      </form>
+    </div>
+
+    <div id="tab-nodes" class="tab-pane hidden">
+      <div id="node-list" class="node-list"></div>
+    </div>
+
+    <div id="node-card"></div>
+  </aside>
+</main>
+
+<div id="result-modal" class="modal-overlay hidden">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2 id="result-title">Оценка идеи</h2>
+      <button class="close-x" type="button" data-close="result-modal">Закрыть</button>
+    </div>
+    <div class="modal-body" id="result-body"></div>
+  </div>
+</div>
+
+<div id="settings-modal" class="modal-overlay hidden">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width: 520px;">
+    <div class="modal-head">
+      <h2>Настройки LLM</h2>
+      <button class="close-x" type="button" data-close="settings-modal">Закрыть</button>
+    </div>
+    <div class="modal-body">
+      <form id="settings-form">
+        <div class="field">
+          <label for="set-apiUrl">API URL (OpenAI-совместимый chat/completions)</label>
+          <input id="set-apiUrl" type="url" placeholder="https://api.openai.com/v1/chat/completions">
+        </div>
+        <div class="field">
+          <label for="set-apiKey">API ключ</label>
+          <input id="set-apiKey" type="password" autocomplete="off" placeholder="sk-... (для Ollama можно оставить пустым)">
+        </div>
+        <div class="field">
+          <label for="set-model">Модель</label>
+          <input id="set-model" type="text" placeholder="gpt-4o-mini">
+          <span class="hint">OpenAI: gpt-4o-mini · OpenRouter: openai/gpt-4o-mini · Ollama: llama3.1</span>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+'use strict';
+
+/* ============================ Константы ============================ */
+
+const STORAGE_KEY = 'lifegraph_v2';
+
+const NODE_TYPES = {
+  goal:       { label: 'Цель',      color: '#e74c3c' },
+  interest:   { label: 'Интерес',   color: '#3498db' },
+  experience: { label: 'Опыт',      color: '#2ecc71' },
+  book:       { label: 'Книга',     color: '#9b59b6' },
+  idea:       { label: 'Идея',      color: '#f39c12' }
+};
+
+const LINK_TYPES = {
+  supports:       'поддерживает',
+  uses_interest:  'использует интерес',
+  uses_skill:     'использует навык',
+  based_on:       'основано на',
+  conflicts_with: 'конфликтует с',
+  relates_to:     'связано с'
+};
+
+const OUTCOMES = [
+  ['success',   '✅ Получилось'],
+  ['partial',   '🟡 Частично'],
+  ['failed',    '❌ Не получилось'],
+  ['abandoned', '🚮 Забросил']
+];
+
+const OUTCOME_LABELS = Object.fromEntries(OUTCOMES);
+const OUTCOME_SCORES = { success: 10, partial: 6, failed: 0 };
+const VERDICT_CLASSES = { go: 'v-go', go_after_fix: 'v-fix', not_now: 'v-no' };
+const VERDICT_LABELS = { go: 'go', go_after_fix: 'go_after_fix', not_now: 'not_now' };
+
+const DEFAULT_SETTINGS = {
+  apiUrl: 'https://api.openai.com/v1/chat/completions',
+  apiKey: '',
+  model: 'gpt-4o-mini'
+};
+
+const SYSTEM_PROMPT = `Ты — аналитик персональных стратегий. Оцениваешь новые идеи пользователя через призму его целей, интересов, опыта и книжных инсайтов. Ты НЕ принимаешь решение за него, а структурируешь размышление и задаёшь неудобные вопросы.
+
+ПРАВИЛА:
+1. Опирайся ТОЛЬКО на переданный профиль и историю. Не выдумывай факты.
+2. Если данных мало — укажи чего не хватает в "missing_data" и снизь "confidence".
+3. Различай "соответствует цели" и "приближает к цели". Второе важнее.
+4. Ищи и совпадения, и конфликты (противоречит, отнимает ресурс, требует навыка которого нет).
+5. Монетизация — конкретно: модель, кто платит, за что, ориентировочный чек, минимальный тест.
+6. Боль — как "кто — в какой ситуации — что теряет — чем больно". Не общие слова.
+7. Плюсы/минусы — 3–5, каждый привязан к профилю или идее.
+8. Сильные стороны — только реально задействованные, с объяснением как.
+9. Вердикт: "go" | "go_after_fix" | "not_now" + 1–3 конкретных шага.
+10. ПАМЯТЬ: если новая идея похожа на прошлую — сошлись на неё в "memory_refs". Если по похожим был провал — предупреди. Если был успех — отметь паттерн.
+11. АДВОКАТ ДЬЯВОЛА: всегда заполняй "devil_advocate" — 3–5 самых сильных аргументов ПРОТИВ. Только структурные риски, ложные допущения, худший сценарий. Не дублируй "cons".
+12. КАЛИБРОВКА: если в контексте есть сводка переоценок/недооценок — скорректируй fit_score и отрази в "calibration_note".
+13. Если "devil_advocate_only" = true — фокус только на "devil_advocate" + "next_steps" + "verdict", остальное кратко.
+14. Отвечай СТРОГО валидным JSON без текста до/после.
+
+Тон: прямой, спокойный, без воды. В "devil_advocate" — жёстче, но по делу.`;
+
+const RESPONSE_SCHEMA_TEXT = `{
+  "idea_title": "string",
+  "fit_score": 0,
+  "confidence": "low | medium | high",
+  "verdict": "go | go_after_fix | not_now",
+  "pain": { "who": "", "situation": "", "loss": "", "why_painful": "" },
+  "monetization": [{ "model": "", "who_pays": "", "for_what": "", "price_hint": "", "mvp_test": "" }],
+  "pros": [], "cons": [],
+  "strengths_used": [{ "strength": "", "node_id": "", "how_used": "" }],
+  "goal_alignment": [{ "goal_id": "", "goal": "", "alignment": 0, "comment": "" }],
+  "conflicts": [], "missing_data": [], "risks_to_check": [], "next_steps": [],
+  "devil_advocate": [],
+  "memory_refs": [{ "idea_id": "", "idea_title": "", "date": "", "similarity": "", "outcome": "", "lesson": "" }],
+  "calibration_note": "string|null"
+}`;
+
+/* ============================ Состояние ============================ */
+
+let state = loadState();
+let selectedId = null;
+let activeTab = 'add';
+let activeEvaluationId = null;
+let cy = null;
+let toastTimer = null;
+
+function uid(prefix) {
+  return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+}
+
+function defaultState() {
+  return {
+    nodes: [],
+    links: [],
+    evaluations: [],
+    settings: Object.assign({}, DEFAULT_SETTINGS)
+  };
+}
+
+function normalizeState(raw) {
+  const base = defaultState();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  base.nodes = Array.isArray(raw.nodes) ? raw.nodes
+    .filter(n => n && typeof n === 'object' && typeof n.id === 'string')
+    .map(n => ({
+      id: n.id,
+      type: NODE_TYPES[n.type] ? n.type : 'idea',
+      title: String(n.title || 'Без названия'),
+      description: String(n.description || ''),
+      tags: Array.isArray(n.tags) ? n.tags.map(t => String(t)) : [],
+      createdAt: n.createdAt || new Date().toISOString(),
+      position: (n.position && Number.isFinite(Number(n.position.x)) && Number.isFinite(Number(n.position.y)))
+        ? { x: Number(n.position.x), y: Number(n.position.y) }
+        : undefined
+    })) : [];
+  const ids = new Set(base.nodes.map(n => n.id));
+  base.links = Array.isArray(raw.links) ? raw.links
+    .filter(l => l && typeof l === 'object' && typeof l.id === 'string'
+      && ids.has(l.from) && ids.has(l.to) && LINK_TYPES[l.type])
+    .map(l => ({ id: l.id, from: l.from, to: l.to, type: l.type })) : [];
+  base.evaluations = Array.isArray(raw.evaluations) ? raw.evaluations
+    .filter(e => e && typeof e === 'object' && typeof e.id === 'string')
+    .map(e => ({
+      id: e.id,
+      ideaId: String(e.ideaId || ''),
+      date: String(e.date || ''),
+      result: (e.result && typeof e.result === 'object') ? e.result : {},
+      outcome: Object.prototype.hasOwnProperty.call(OUTCOME_LABELS, e.outcome) ? e.outcome : null
+    })) : [];
+  if (raw.settings && typeof raw.settings === 'object') {
+    base.settings.apiUrl = typeof raw.settings.apiUrl === 'string' && raw.settings.apiUrl.trim()
+      ? raw.settings.apiUrl : DEFAULT_SETTINGS.apiUrl;
+    base.settings.apiKey = typeof raw.settings.apiKey === 'string' ? raw.settings.apiKey : '';
+    base.settings.model = typeof raw.settings.model === 'string' && raw.settings.model.trim()
+      ? raw.settings.model : DEFAULT_SETTINGS.model;
+  }
+  return base;
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? normalizeState(JSON.parse(raw)) : defaultState();
+  } catch (err) {
+    return defaultState();
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch (err) {
+    toast('Не удалось сохранить в localStorage: ' + err.message, true);
+    return false;
+  }
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function asText(value) {
+  if (value == null) return '';
+  if (typeof value === 'object') {
+    try { return JSON.stringify(value); } catch (err) { return String(value); }
+  }
+  return String(value);
+}
+
+function e(value) { return escapeHtml(asText(value)); }
+
+function toast(message, isError) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast' + (isError ? ' error' : ''); }, 2200);
+}
+
+function getNode(id) { return state.nodes.find(n => n.id === id) || null; }
+function getEvaluation(id) { return state.evaluations.find(ev => ev.id === id) || null; }
+
+/* ============================ Граф ============================ */
+
+function initGraph() {
+  if (typeof cytoscape !== 'function') {
+    toast('Не удалось загрузить Cytoscape.js: проверьте доступ к CDN', true);
+    return;
+  }
+  cy = cytoscape({
+    container: document.getElementById('cy'),
+    elements: [],
+    style: [
+      {
+        selector: 'node',
+        style: {
+          'background-color': 'data(color)',
+          'label': 'data(title)',
+          'width': 118,
+          'height': 66,
+          'shape': 'round-rectangle',
+          'color': '#e6e6e6',
+          'font-size': 11,
+          'font-weight': 500,
+          'text-wrap': 'wrap',
+          'text-max-width': 104,
+          'text-valign': 'center',
+          'text-halign': 'center',
+          'border-width': 2,
+          'border-color': '#0f1115',
+          'overlay-opacity': 0
+        }
+      },
+      {
+        selector: 'node:selected',
+        style: {
+          'border-width': 3,
+          'border-color': '#ffffff',
+          'z-index': 10
+        }
+      },
+      {
+        selector: 'edge',
+        style: {
+          'width': 1.6,
+          'line-color': '#5a6478',
+          'target-arrow-color': '#5a6478',
+          'target-arrow-shape': 'triangle',
+          'arrow-scale': 0.9,
+          'curve-style': 'bezier',
+          'label': 'data(type)',
+          'font-size': 9,
+          'color': '#b0b8c8',
+          'text-rotation': 'autorotate',
+          'text-background-color': '#0f1115',
+          'text-background-opacity': 0.92,
+          'text-background-padding': '3px',
+          'text-background-shape': 'roundrectangle'
+        }
+      },
+      {
+        selector: 'edge[type = "conflicts_with"]',
+        style: {
+          'line-color': '#e74c3c',
+          'target-arrow-color': '#e74c3c',
+          'line-style': 'dashed'
+        }
+      },
+      {
+        selector: ':selected',
+        style: { 'overlay-opacity': 0 }
+      }
+    ],
+    minZoom: 0.25,
+    maxZoom: 3,
+    wheelSensitivity: 0.2,
+    layout: { name: 'preset' }
+  });
+
+  cy.on('tap', 'node', evt => { selectNode(evt.target.id()); });
+  cy.on('tap', evt => { if (evt.target === cy) selectNode(null); });
+  cy.on('dragfree', 'node', () => { persistPositions(); });
+}
+
+function persistPositions() {
+  if (!cy) return;
+  cy.nodes().forEach(n => {
+    const node = getNode(n.id());
+    if (node) {
+      const p = n.position();
+      node.position = { x: Math.round(p.x), y: Math.round(p.y) };
+    }
+  });
+  saveState();
+}
+
+function renderGraph(options) {
+  if (!cy) return;
+  const opts = options || {};
+  const missingPosition = state.nodes.some(n => !n.position);
+  cy.batch(() => {
+    cy.elements().remove();
+    const elements = state.nodes.map(n => ({
+      group: 'nodes',
+      data: {
+        id: n.id,
+        title: n.title,
+        color: (NODE_TYPES[n.type] || NODE_TYPES.idea).color,
+        type: n.type
+      },
+      position: n.position ? { x: n.position.x, y: n.position.y } : undefined
+    })).concat(state.links.map(l => ({
+      group: 'edges',
+      data: { id: l.id, source: l.from, target: l.to, type: l.type }
+    })));
+    cy.add(elements);
+  });
+
+  if (selectedId && cy.getElementById(selectedId).length) {
+    cy.getElementById(selectedId).select();
+  }
+
+  if (missingPosition || opts.relayout) {
+    const layout = cy.layout({
+      name: 'cose',
+      animate: !opts.instant,
+      animationDuration: 280,
+      padding: 50,
+      nodeRepulsion: 12000,
+      idealEdgeLength: 140,
+      edgeElasticity: 120,
+      gravity: 0.35,
+      numIter: 500,
+      fit: true
+    });
+    layout.one('layoutstop', () => { persistPositions(); });
+    layout.run();
+  } else {
+    if (opts.fit) cy.fit(undefined, 45);
+  }
+}
+
+function relayout() {
+  if (!cy) return;
+  const layout = cy.layout({
+    name: 'cose',
+    animate: true,
+    animationDuration: 450,
+    padding: 50,
+    nodeRepulsion: 12000,
+    idealEdgeLength: 140,
+    edgeElasticity: 120,
+    gravity: 0.35,
+    numIter: 600,
+    fit: true
+  });
+  layout.one('layoutstop', () => { persistPositions(); toast('Граф переуложен'); });
+  layout.run();
+}
+
+/* ============================ Панель ============================ */
+
+function initStaticUI() {
+  const legend = document.getElementById('legend');
+  legend.innerHTML = Object.keys(NODE_TYPES).map(type =>
+    `<span><i class="dot" style="background:${NODE_TYPES[type].color}"></i>${e(NODE_TYPES[type].label)}</span>`
+  ).join('');
+
+  const typeSelect = document.getElementById('new-type');
+  typeSelect.innerHTML = Object.keys(NODE_TYPES).map(type =>
+    `<option value="${e(type)}">${e(NODE_TYPES[type].label)} (${e(type)})</option>`
+  ).join('');
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => { setTab(tab.dataset.tab); });
+  });
+
+  document.getElementById('add-form').addEventListener('submit', onAddNode);
+  document.getElementById('btn-relayout').addEventListener('click', relayout);
+  document.getElementById('btn-export').addEventListener('click', exportState);
+  document.getElementById('btn-import').addEventListener('click', () => document.getElementById('import-file').click());
+  document.getElementById('import-file').addEventListener('change', onImportFile);
+  document.getElementById('btn-settings').addEventListener('click', openSettings);
+  document.getElementById('settings-form').addEventListener('submit', onSaveSettings);
+
+  document.getElementById('node-list').addEventListener('click', evt => {
+    const item = evt.target.closest('[data-node-id]');
+    if (item) selectNode(item.dataset.nodeId);
+  });
+
+  document.getElementById('node-card').addEventListener('click', onCardClick);
+
+  ['result-modal', 'settings-modal'].forEach(id => {
+    const overlay = document.getElementById(id);
+    overlay.addEventListener('click', evt => {
+      if (evt.target === overlay || evt.target.closest('[data-close]')) closeModal(id);
+    });
+  });
+  document.addEventListener('keydown', evt => {
+    if (evt.key === 'Escape') {
+      ['result-modal', 'settings-modal'].forEach(id => {
+        if (!document.getElementById(id).classList.contains('hidden')) closeModal(id);
+      });
+    }
+  });
+}
+
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.getElementById('tab-add').classList.toggle('hidden', tab !== 'add');
+  document.getElementById('tab-nodes').classList.toggle('hidden', tab !== 'nodes');
+}
+
+function renderAllGraphUI() {
+  renderGraph({ fit: true });
+  renderNodeList();
+  renderNodeCard();
+}
+
+function renderNodeList() {
+  const list = document.getElementById('node-list');
+  document.getElementById('nodes-count').textContent = String(state.nodes.length);
+  if (!state.nodes.length) {
+    list.innerHTML = '<p class="empty">Узлов пока нет. Добавьте первый узел во вкладке «Добавить».</p>';
+    return;
+  }
+  list.innerHTML = state.nodes.map(n => {
+    const meta = NODE_TYPES[n.type] || NODE_TYPES.idea;
+    return `<div class="node-item${n.id === selectedId ? ' selected' : ''}" data-node-id="${e(n.id)}">
+      <i class="dot" style="background:${meta.color}"></i>
+      <span class="title" title="${e(n.title)}">${e(n.title)}</span>
+      <span class="kind">${e(meta.label)}</span>
+    </div>`;
+  }).join('');
+}
+
+function selectNode(id) {
+  selectedId = (id && getNode(id)) ? id : null;
+  if (cy) {
+    cy.nodes().unselect();
+    if (selectedId && cy.getElementById(selectedId).length) {
+      cy.getElementById(selectedId).select();
+    }
+  }
+  renderNodeList();
+  renderNodeCard();
+}
+
+function renderNodeCard() {
+  const container = document.getElementById('node-card');
+  const node = selectedId ? getNode(selectedId) : null;
+  if (!node) { container.innerHTML = ''; return; }
+
+  const meta = NODE_TYPES[node.type] || NODE_TYPES.idea;
+  const links = state.links.filter(l => l.from === node.id || l.to === node.id);
+  const linkRows = links.length ? links.map(l => {
+    const other = getNode(l.from === node.id ? l.to : l.from);
+    const dir = l.from === node.id ? '→' : '←';
+    return `<div class="link-row">
+      <span class="ltype">${e(l.type)}</span>
+      <span class="ltext">${dir} ${e(other ? other.title : 'удалённый узел')}</span>
+      <button class="btn btn-sm btn-danger" type="button" data-del-link="${e(l.id)}">×</button>
+    </div>`;
+  }).join('') : '<p class="empty">Связей нет.</p>';
+
+  const targets = state.nodes.filter(n => n.id !== node.id);
+  const targetOptions = targets.map(n =>
+    `<option value="${e(n.id)}">${e(n.title)} (${e(NODE_TYPES[n.type].label)})</option>`
+  ).join('');
+  const linkForm = targets.length
+    ? `<div class="link-add">
+        <select id="link-type" aria-label="Тип связи">
+          ${Object.keys(LINK_TYPES).map(t => `<option value="${e(t)}">${e(t)}</option>`).join('')}
+        </select>
+        <select id="link-target" aria-label="Целевой узел">${targetOptions}</select>
+        <button class="btn btn-sm" type="button" data-add-link>+</button>
+      </div>
+      <p class="hint">${Object.keys(LINK_TYPES).map(t => `${e(t)} — ${e(LINK_TYPES[t])}`).join(' · ')}</p>`
+    : '<p class="empty">Нет других узлов для создания связи.</p>';
+
+  const ideaBlock = node.type === 'idea' ? `
+    <div class="card-block">
+      <h3 class="section-title">AI-анализ идеи</h3>
+      <div class="idea-actions">
+        <button class="btn btn-primary" type="button" data-evaluate="full">🔍 Проверить идею через LLM</button>
+        <button class="btn" type="button" data-evaluate="devil">😈 Разнести (адвокат дьявола)</button>
+      </div>
+      <div style="margin-top:12px;">
+        <h3 class="section-title">История оценок</h3>
+        ${renderIdeaEvaluations(node.id)}
+      </div>
+    </div>` : '';
+
+  container.innerHTML = `
+    <div class="card-block" style="border-top:none;padding-top:0;">
+      <h3 class="section-title"><i class="dot" style="background:${meta.color};margin-right:6px;"></i>${e(meta.label)}</h3>
+      <div class="field">
+        <label for="edit-title">Название</label>
+        <input id="edit-title" type="text" value="${e(node.title)}">
+      </div>
+      <div class="field">
+        <label for="edit-description">Описание</label>
+        <textarea id="edit-description">${e(node.description)}</textarea>
+      </div>
+      <div class="field">
+        <label for="edit-tags">Теги</label>
+        <input id="edit-tags" type="text" value="${e((node.tags || []).join(', '))}">
+      </div>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="button" data-save-node>Сохранить</button>
+        <button class="btn btn-danger" type="button" data-delete-node>Удалить</button>
+      </div>
+    </div>
+
+    <div class="card-block">
+      <h3 class="section-title">Связи (${links.length})</h3>
+      ${linkRows}
+      ${linkForm}
+    </div>
+    ${ideaBlock}
+  `;
+}
+
+function renderIdeaEvaluations(ideaId) {
+  const evals = state.evaluations.filter(ev => ev.ideaId === ideaId).slice().reverse();
+  if (!evals.length) return '<p class="empty">Оценок пока нет.</p>';
+  return evals.map(ev => {
+    const r = ev.result || {};
+    const verdict = VERDICT_LABELS[r.verdict] || '—';
+    const cls = VERDICT_CLASSES[r.verdict] || 'v-fix';
+    return `<div class="eval-row" data-open-eval="${e(ev.id)}" title="Открыть отчёт">
+      <span class="eval-date">${e((ev.date || '').slice(0, 10))}</span>
+      <span class="badge ${cls}">${e(verdict)}</span>
+      <span>${e(r.fit_score == null ? '—' : r.fit_score)}/10</span>
+      <span class="eval-outcome">${ev.outcome ? e(OUTCOME_LABELS[ev.outcome]) : 'исход не отмечен'}</span>
+    </div>`;
+  }).join('');
+}
+
+function onCardClick(evt) {
+  const node = selectedId ? getNode(selectedId) : null;
+  if (!node) return;
+
+  if (evt.target.closest('[data-save-node]')) {
+    const title = document.getElementById('edit-title').value.trim();
+    if (!title) { toast('Название не может быть пустым', true); return; }
+    node.title = title;
+    node.description = document.getElementById('edit-description').value.trim();
+    node.tags = parseTags(document.getElementById('edit-tags').value);
+    saveState();
+    renderGraph({ fit: false });
+    renderNodeList();
+    renderNodeCard();
+    toast('Узел сохранён');
+    return;
+  }
+
+  if (evt.target.closest('[data-delete-node]')) {
+    if (!confirm(`Удалить узел «${node.title}» и все связанные с ним связи?`)) return;
+    state.nodes = state.nodes.filter(n => n.id !== node.id);
+    state.links = state.links.filter(l => l.from !== node.id && l.to !== node.id);
+    selectedId = null;
+    saveState();
+    renderGraph({ fit: false });
+    renderNodeList();
+    renderNodeCard();
+    toast('Узел удалён');
+    return;
+  }
+
+  const delLink = evt.target.closest('[data-del-link]');
+  if (delLink) {
+    state.links = state.links.filter(l => l.id !== delLink.dataset.delLink);
+    saveState();
+    renderGraph({ fit: false });
+    renderNodeCard();
+    toast('Связь удалена');
+    return;
+  }
+
+  if (evt.target.closest('[data-add-link]')) {
+    const type = document.getElementById('link-type').value;
+    const to = document.getElementById('link-target').value;
+    if (!LINK_TYPES[type] || !to || to === node.id || !getNode(to)) return;
+    if (state.links.some(l => l.from === node.id && l.to === to && l.type === type)) {
+      toast('Такая связь уже есть', true);
+      return;
+    }
+    state.links.push({ id: uid('l'), from: node.id, to, type });
+    saveState();
+    renderGraph({ fit: false });
+    renderNodeCard();
+    toast('Связь добавлена');
+    return;
+  }
+
+  const evalBtn = evt.target.closest('[data-evaluate]');
+  if (evalBtn) {
+    runEvaluation(node, evalBtn.dataset.evaluate === 'devil');
+    return;
+  }
+
+  const openEval = evt.target.closest('[data-open-eval]');
+  if (openEval) {
+    const ev = getEvaluation(openEval.dataset.openEval);
+    if (ev) openResultModal(ev.result, ev.id, false);
+  }
+}
+
+function parseTags(input) {
+  return String(input || '').split(',').map(s => s.trim()).filter(Boolean);
+}
+
+function onAddNode(evt) {
+  evt.preventDefault();
+  const form = evt.target;
+  const type = document.getElementById('new-type').value;
+  const title = document.getElementById('new-title').value.trim();
+  if (!NODE_TYPES[type] || !title) { toast('Укажите тип и название узла', true); return; }
+
+  const count = state.nodes.length;
+  const angle = count * 2.399963;
+  const radius = 90 + Math.sqrt(count) * 55;
+  const node = {
+    id: uid('n'),
+    type,
+    title,
+    description: document.getElementById('new-description').value.trim(),
+    tags: parseTags(document.getElementById('new-tags').value),
+    createdAt: new Date().toISOString(),
+    position: {
+      x: Math.round(300 + Math.cos(angle) * radius),
+      y: Math.round(220 + Math.sin(angle) * radius)
+    }
+  };
+  state.nodes.push(node);
+  saveState();
+  form.reset();
+  selectedId = node.id;
+  renderGraph({ fit: false });
+  renderNodeList();
+  renderNodeCard();
+  toast('Узел создан');
+}
+
+/* ============================ Промпт и LLM ============================ */
+
+function profileSection(type, title) {
+  const nodes = state.nodes.filter(n => n.type === type);
+  const lines = nodes.map(n =>
+    `[${n.type}] ${n.title} (теги: ${(n.tags || []).join(', ') || 'нет'}) — ${n.description || 'нет описания'}`
+  );
+  return `=== ${title} ===\n` + (lines.length ? lines.join('\n') : 'нет данных');
+}
+
+function similarIdeasSection(idea) {
+  const tags = new Set(idea.tags || []);
+  const candidates = state.nodes
+    .filter(n => n.type === 'idea' && n.id !== idea.id)
+    .map(n => ({ node: n, overlap: (n.tags || []).filter(t => tags.has(t)).length }))
+    .filter(x => x.overlap > 0)
+    .sort((a, b) => b.overlap - a.overlap)
+    .slice(0, 5);
+  const lines = candidates.map(({ node: n }) =>
+    `[${n.type}] ${n.title} (теги: ${(n.tags || []).join(', ') || 'нет'}) — ${n.description || 'нет описания'}`
+  );
+  return '=== ПОХОЖИЕ ПРОШЛЫЕ ИДЕИ ===\n' + (lines.length ? lines.join('\n') : 'нет данных');
+}
+
+function historySection() {
+  const lines = state.evaluations.slice(-10).map(ev => {
+    const node = getNode(ev.ideaId);
+    const title = node ? node.title : ((ev.result && ev.result.idea_title) || '—');
+    const r = ev.result || {};
+    return `${ev.date || ''} | ${title} | ${r.fit_score == null ? '—' : r.fit_score} | ${r.verdict || '—'} | ${ev.outcome || '—'}`;
+  });
+  return '=== ИСТОРИЯ ОЦЕНОК ===\n' + (lines.length ? lines.join('\n') : 'нет данных');
+}
+
+function calibrationSection() {
+  const scored = state.evaluations.filter(ev =>
+    ev.outcome && OUTCOME_SCORES[ev.outcome] !== undefined
+    && ev.result && typeof Number(ev.result.fit_score) === 'number'
+    && !Number.isNaN(Number(ev.result.fit_score))
+  );
+  if (!scored.length) return null;
+  const deltas = scored.map(ev => Number(ev.result.fit_score) - OUTCOME_SCORES[ev.outcome]);
+  const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+  const bias = avg > 1 ? 'завышал' : (avg < -1 ? 'занижал' : 'нормально');
+  const advice = bias === 'завышал'
+    ? 'Рекомендация: завышал — снижай fit_score на 1–2 балла и строже проверяй ресурсы и спрос.'
+    : bias === 'занижал'
+      ? 'Рекомендация: занижал — не недооценивай идеи с подтверждённым спросом и сильным совпадением с профилем.'
+      : 'Рекомендация: нормально — калибровка в пределах нормы, сохраняй текущий подход.';
+  return `=== КАЛИБРОВКА ===\nОценок с известным исходом: ${scored.length} (success=10, partial=6, failed=0).\n` +
+    `Среднее отклонение fit_score от фактического исхода: ${avg >= 0 ? '+' : ''}${avg.toFixed(1)}.\n` +
+    `Резюме: ${bias}. ${advice}`;
+}
+
+function buildUserMessage(idea, devilOnly) {
+  const parts = [
+    profileSection('goal', 'ЦЕЛИ'),
+    profileSection('interest', 'ИНТЕРЕСЫ'),
+    profileSection('experience', 'ОПЫТ И НАВЫКИ'),
+    profileSection('book', 'КНИЖНЫЕ ИНСАЙТЫ'),
+    similarIdeasSection(idea),
+    historySection()
+  ];
+  const calibration = calibrationSection();
+  if (calibration) parts.push(calibration);
+  parts.push(
+    `=== НОВАЯ ИДЕЯ ===\ntitle: ${idea.title}\ndescription: ${idea.description || 'нет описания'}\ntags: ${(idea.tags || []).join(', ') || 'нет'}`,
+    `=== РЕЖИМ ===\ndevil_advocate_only: ${devilOnly ? 'true' : 'false'}`,
+    `Верни СТРОГО валидный JSON без текста до/после по следующей схеме:\n${RESPONSE_SCHEMA_TEXT}`
+  );
+  return parts.join('\n\n');
+}
+
+async function runEvaluation(idea, devilOnly) {
+  const settings = state.settings || DEFAULT_SETTINGS;
+  if (!settings.apiUrl || !settings.model) {
+    openErrorModal('Не заданы API URL или модель', 'Откройте «Настройки» и укажите URL, модель и при необходимости API-ключ.');
+    return;
+  }
+
+  const body = {
+    model: settings.model,
+    messages: [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: buildUserMessage(idea, devilOnly) }
+    ],
+    temperature: 0.4,
+    response_format: { type: 'json_object' }
+  };
+
+  openLoadingModal(devilOnly ? 'Адвокат дьявола анализирует идею...' : 'Анализирую идею через LLM...');
+
+  let response, data;
+  try {
+    response = await fetch(settings.apiUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + (settings.apiKey || ''),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      openErrorModal(
+        'Ошибка запроса к LLM: HTTP ' + response.status + ' ' + response.statusText,
+        text,
+        'Проверьте URL, ключ и модель. Для Ollama URL должен быть вида http://localhost:11434/v1/chat/completions (и CORS должен разрешать запросы со страницы).'
+      );
+      return;
+    }
+    try { data = JSON.parse(text); } catch (err) {
+      openErrorModal('Ответ сервера не является валидным JSON', text);
+      return;
+    }
+  } catch (err) {
+    openErrorModal('Не удалось выполнить запрос к LLM', String(err.message || err),
+      'Проверьте доступность API и корректность URL. Для Ollama: http://localhost:11434/v1/chat/completions.');
+    return;
+  }
+
+  let raw = data && data.choices && data.choices[0] && data.choices[0].message
+    ? data.choices[0].message.content : '';
+  if (typeof raw !== 'string') raw = JSON.stringify(raw);
+
+  let trimmed = raw.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)```\s*$/i)
+    || trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) trimmed = fenced[1].trim();
+
+  let result;
+  try {
+    result = JSON.parse(trimmed);
+    if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('не объект');
+  } catch (err) {
+    openErrorModal('LLM вернула невалидный JSON', raw, 'Попробуйте повторить запрос или выбрать модель, поддерживающую response_format: json_object.');
+    return;
+  }
+
+  const evaluation = {
+    id: uid('e'),
+    ideaId: idea.id,
+    date: new Date().toISOString(),
+    result,
+    outcome: null
+  };
+  state.evaluations.push(evaluation);
+  saveState();
+  renderNodeCard();
+  openResultModal(result, evaluation.id, devilOnly);
+  toast('Оценка сохранена');
+}
+
+/* ============================ Модалки ============================ */
+
+function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+function openLoadingModal(text) {
+  document.getElementById('result-title').textContent = 'Оценка идеи';
+  document.getElementById('result-body').innerHTML = `<div class="loading">${e(text)}</div>`;
+  openModal('result-modal');
+}
+
+function openErrorModal(message, raw, hint) {
+  document.getElementById('result-title').textContent = 'Ошибка оценки';
+  const rawBlock = raw ? `<pre class="raw">${e(raw)}</pre>` : '';
+  const hintBlock = hint ? `<p class="hint" style="margin-top:10px;">${e(hint)}</p>` : '';
+  document.getElementById('result-body').innerHTML =
+    `<p class="error-text">${e(message)}</p>${rawBlock}${hintBlock}`;
+  openModal('result-modal');
+}
+
+function renderList(items) {
+  if (!Array.isArray(items) || !items.length) return '<p class="muted">—</p>';
+  return '<ul>' + items.map(item => `<li>${e(item)}</li>`).join('') + '</ul>';
+}
+
+function reportSection(title, content, extraClass) {
+  return `<section class="report-section${extraClass ? ' ' + extraClass : ''}">
+    <h3>${e(title)}</h3>${content || '<p class="muted">—</p>'}
+  </section>`;
+}
+
+function renderPain(pain) {
+  if (!pain || typeof pain !== 'object') return '<p class="muted">—</p>';
+  const fields = [
+    ['Кто', pain.who],
+    ['В какой ситуации', pain.situation],
+    ['Что теряет', pain.loss],
+    ['Почему больно', pain.why_painful]
+  ];
+  return '<div class="kv-grid">' + fields.map(([k, v]) =>
+    `<div class="kv"><span class="k">${e(k)}</span>${e(v) || '—'}</div>`
+  ).join('') + '</div>';
+}
+
+function renderMonetization(items) {
+  if (!Array.isArray(items) || !items.length) return '<p class="muted">—</p>';
+  return items.map(m => {
+    if (typeof m !== 'object' || !m) return `<div class="item-card">${e(m)}</div>`;
+    const fields = [
+      ['Модель', m.model], ['Кто платит', m.who_pays], ['За что', m.for_what],
+      ['Ориентировочный чек', m.price_hint], ['Минимальный тест', m.mvp_test]
+    ];
+    return '<div class="item-card">' + fields.map(([k, v]) =>
+      `<p><span class="muted">${e(k)}:</span> ${e(v) || '—'}</p>`
+    ).join('') + '</div>';
+  }).join('');
+}
+
+function renderStrengths(items) {
+  if (!Array.isArray(items) || !items.length) return '<p class="muted">—</p>';
+  return items.map(s => {
+    if (typeof s !== 'object' || !s) return `<div class="item-card">${e(s)}</div>`;
+    return `<div class="item-card">
+      <div class="item-title">${e(s.strength || '—')}${s.node_id ? `<span class="chip">${e(s.node_id)}</span>` : ''}</div>
+      <p>${e(s.how_used || '—')}</p>
+    </div>`;
+  }).join('');
+}
+
+function renderGoalAlignment(items) {
+  if (!Array.isArray(items) || !items.length) return '<p class="muted">—</p>';
+  return items.map(g => {
+    if (typeof g !== 'object' || !g) return `<div class="item-card">${e(g)}</div>`;
+    const score = Math.max(0, Math.min(10, Number(g.alignment) || 0));
+    return `<div class="align-row">
+      <div class="align-head"><strong>${e(g.goal || '—')}</strong><span>${e(score)}/10</span></div>
+      <div class="align-bar"><div class="align-fill" style="width:${score * 10}%"></div></div>
+      <div class="muted" style="font-size:12px;">${e(g.comment || '')}${g.goal_id ? ` <span class="chip">${e(g.goal_id)}</span>` : ''}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderMemoryRefs(items) {
+  if (!Array.isArray(items) || !items.length) return '<p class="muted">—</p>';
+  return items.map(m => {
+    if (typeof m !== 'object' || !m) return `<div class="item-card">${e(m)}</div>`;
+    const fields = [
+      ['Сходство', m.similarity], ['Дата', m.date], ['Исход', m.outcome], ['Вывод', m.lesson]
+    ];
+    return `<div class="item-card">
+      <div class="item-title">${e(m.idea_title || '—')}${m.idea_id ? `<span class="chip">${e(m.idea_id)}</span>` : ''}</div>
+      ${fields.map(([k, v]) => `<p><span class="muted">${e(k)}:</span> ${e(v) || '—'}</p>`).join('')}
+    </div>`;
+  }).join('');
+}
+
+function renderOutcomeBar(evaluation) {
+  const current = evaluation ? evaluation.outcome : null;
+  return `<div class="outcome-bar">
+    <h3 class="section-title">Фактический исход идеи</h3>
+    <div class="outcome-btns">
+      ${OUTCOMES.map(([key, label]) =>
+        `<button class="btn btn-sm outcome-btn${current === key ? ' active' : ''}" type="button" data-outcome="${e(key)}">${e(label)}</button>`
+      ).join('')}
+    </div>
+  </div>`;
+}
+
+function openResultModal(result, evaluationId, devilMode) {
+  activeEvaluationId = evaluationId || null;
+  const r = result || {};
+  const verdict = VERDICT_LABELS[r.verdict] || (r.verdict ? String(r.verdict) : '—');
+  const cls = VERDICT_CLASSES[r.verdict] || 'v-fix';
+  const score = r.fit_score == null ? '—' : e(r.fit_score);
+
+  document.getElementById('result-title').textContent = r.idea_title || 'Оценка идеи';
+
+  const top = `<div class="report-top">
+    <span class="badge ${cls}">${e(verdict)}</span>
+    <span class="fit-score">${score}<small> /10</small></span>
+    <span class="confidence">Уверенность: ${e(r.confidence || '—')}</span>
+    ${devilMode ? '<span class="chip">devil_advocate_only</span>' : ''}
+  </div>`;
+  const calibration = (typeof r.calibration_note === 'string' && r.calibration_note.trim())
+    ? `<div class="calibration-note">${e(r.calibration_note)}</div>` : '';
+
+  const devilSection = reportSection('Адвокат дьявола', renderList(r.devil_advocate), 'devil');
+  const stepsSection = reportSection('Следующие шаги', renderList(r.next_steps));
+
+  const standardSections = [
+    reportSection('Боль', renderPain(r.pain)),
+    reportSection('Монетизация', renderMonetization(r.monetization)),
+    `<div class="two-col">
+      ${reportSection('Плюсы', renderList(r.pros))}
+      ${reportSection('Минусы', renderList(r.cons))}
+    </div>`,
+    reportSection('Сильные стороны, задействованные в идее', renderStrengths(r.strengths_used)),
+    reportSection('Соответствие целям', renderGoalAlignment(r.goal_alignment)),
+    reportSection('Конфликты', renderList(r.conflicts)),
+    reportSection('Риски для проверки', renderList(r.risks_to_check)),
+    reportSection('Не хватает данных', renderList(r.missing_data)),
+    reportSection('Память: похожие прошлые идеи', renderMemoryRefs(r.memory_refs))
+  ];
+
+  const ordered = devilMode
+    ? [devilSection, stepsSection].concat(standardSections)
+    : standardSections.slice(0, 3).concat([devilSection], standardSections.slice(3), [stepsSection]);
+
+  const body = top + calibration + ordered.join('') + renderOutcomeBar(getEvaluation(activeEvaluationId));
+
+  document.getElementById('result-body').innerHTML = body;
+  openModal('result-modal');
+}
+
+document.getElementById('result-body').addEventListener('click', evt => {
+  const btn = evt.target.closest('[data-outcome]');
+  if (!btn || !activeEvaluationId) return;
+  const ev = getEvaluation(activeEvaluationId);
+  if (!ev) return;
+  ev.outcome = btn.dataset.outcome;
+  saveState();
+  document.querySelectorAll('.outcome-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.outcome === ev.outcome)
+  );
+  renderNodeCard();
+  toast('Исход сохранён');
+});
+
+/* ============================ Настройки / Экспорт / Импорт ============================ */
+
+function openSettings() {
+  const s = state.settings || DEFAULT_SETTINGS;
+  document.getElementById('set-apiUrl').value = s.apiUrl || '';
+  document.getElementById('set-apiKey').value = s.apiKey || '';
+  document.getElementById('set-model').value = s.model || '';
+  openModal('settings-modal');
+}
+
+function onSaveSettings(evt) {
+  evt.preventDefault();
+  state.settings = {
+    apiUrl: document.getElementById('set-apiUrl').value.trim(),
+    apiKey: document.getElementById('set-apiKey').value,
+    model: document.getElementById('set-model').value.trim()
+  };
+  saveState();
+  document.getElementById('set-apiKey').value = state.settings.apiKey;
+  closeModal('settings-modal');
+  toast('Настройки сохранены');
+}
+
+function exportState() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'lifegraph.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('State экспортирован');
+}
+
+function onImportFile(evt) {
+  const file = evt.target.files && evt.target.files[0];
+  evt.target.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result));
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.nodes)) {
+        throw new Error('В файле нет массива nodes');
+      }
+      state = normalizeState(parsed);
+      selectedId = null;
+      saveState();
+      renderAllGraphUI();
+      toast('State импортирован');
+    } catch (err) {
+      toast('Ошибка импорта: ' + err.message, true);
+    }
+  };
+  reader.onerror = () => toast('Не удалось прочитать файл', true);
+  reader.readAsText(file);
+}
+
+/* ============================ Запуск ============================ */
+
+initStaticUI();
+initGraph();
+renderAllGraphUI();
+</script>
+</body>
+</html>
